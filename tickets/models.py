@@ -60,6 +60,13 @@ class Comment(models.Model):
 
 
 class TicketEvent(models.Model):
+    class Type(models.TextChoices):
+        STATUS = 'status', 'Статус'
+        ASSIGNMENT = 'assignment', 'Назначение'
+
+    event_type = models.CharField(max_length=12, choices=Type.choices, default=Type.STATUS)
+    old_assignee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+', null=True, blank=True)
+    new_assignee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+', null=True, blank=True)
     ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name='events')
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='ticket_events')
     old_status = models.CharField(max_length=15, choices=Ticket.Status.choices)
