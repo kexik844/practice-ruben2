@@ -115,3 +115,13 @@ erDiagram
     USER ||--o{ COMMENT : writes
     USER ||--o{ TICKET_EVENT : performs
 ```
+
+
+## Дополнения задания №5
+
+| Метод | Маршрут | Доступ |
+| --- | --- | --- |
+| GET | /api/tickets/operators/ | Только администратор, список активных исполнителей (id, username) |
+| GET | /api/tickets/summary/ | Все три роли, только обращения из разрешённого queryset |
+
+Сводка содержит total, status (new, in_progress, closed), priority (low, medium, high); отсутствующие категории считаются равными нулю. Сводка не зависит от фильтров списка. Для интерфейса добавлены read-only category_name, applicant_name, assignee_name, author_name, actor_name, old_assignee_name, new_assignee_name. Существующие поля сохранены.
