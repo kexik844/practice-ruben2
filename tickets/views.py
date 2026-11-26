@@ -6,6 +6,7 @@ from django_filters import rest_framework as filters
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from .models import Ticket, TicketCategory, TicketEvent
 from .permissions import APPLICANT, OPERATOR, ADMIN, TicketPermission, role
@@ -30,7 +31,7 @@ class TicketFilter(filters.FilterSet):
 class TicketCategoryViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = TicketCategory.objects.all().order_by('name')
     serializer_class = CategorySerializer
-    permission_classes = [TicketPermission]
+    permission_classes = [IsAuthenticated]
 
 
 class TicketViewSet(viewsets.ModelViewSet):
@@ -100,10 +101,10 @@ class TicketViewSet(viewsets.ModelViewSet):
             Ticket.Status.IN_PROGRESS: {Ticket.Status.CLOSED},
             Ticket.Status.CLOSED: {Ticket.Status.IN_PROGRESS} if current == ADMIN else set(),
         }
-        if target not in transitions[ticket.status]:
-            raise ValidationError({'status': 'Недопустимый переход статуса.'})
         if ticket.status == Ticket.Status.CLOSED and current != ADMIN:
             raise PermissionDenied('Повторно открыть обращение может только администратор.')
+        if target not in transitions[ticket.status]:
+            raise ValidationError({'status': 'Недопустимый переход статуса.'})
         old = ticket.status
         ticket.status = target
         ticket.save(update_fields=['status', 'updated_at'])
