@@ -335,3 +335,38 @@ class JWTAuthenticationTests(TestCase):
         for _ in range(10):
             self.assertEqual(self.client.post('/api/token/', {'username': self.user.username, 'password': 'wrong'}, format='json').status_code, 401)
         self.assertEqual(self.client.post('/api/token/', {'username': self.user.username, 'password': 'wrong'}, format='json').status_code, 429)
+
+
+class InterfaceAPITests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.a = User.objects.create_user('a')
+        self.b = User.objects.create_user('b')
+        self.operator = User.objects.create_user('worker')
+        self.admin = User.objects.create_user('administrator')
+        for user, name in ((self.a, APPLICANT), (self.b, APPLICANT), (self.operator, OPERATOR), (self.admin, ADMIN)):
+            user.groups.add(Group.objects.get_or_create(name=name)[0])
+        category = TicketCategory.objects.create(name='Поддержка')
+        for applicant, assignee, priority in ((self.a, self.operator, 'high'), (self.b, None, 'low')):
+            Ticket.objects.create(category=category, applicant=applicant, assignee=assignee, priority=priority,
+                                  subject='Тест', description='Текст', response_deadline=timezone.now()+timedelta(days=1))
+
+    def test_summary_is_scoped(self):
+        for user, total in ((self.a, 1), (self.b, 1), (self.operator, 1), (self.admin, 2)):
+            self.client.force_authenticate(user)
+            data = self.client.get('/api/tickets/summary/').data
+            self.assertEqual(data['total'], total)
+            self.assertEqual(data['status']['new'], total)
+            self.assertEqual(sum(data['priority'].values()), total)
+            self.assertEqual(data['priority']['high'], 0 if user == self.b else 1)
+
+    def test_operator_directory_admin_only(self):
+        for user in (self.a, self.operator):
+            self.client.force_authenticate(user)
+            self.assertEqual(self.client.get('/api/tickets/operators/').status_code, 403)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.get('/api/tickets/operators/').data, [{'id': self.operator.pk, 'username': 'worker'}])
+
+    def test_new_routes_require_authentication(self):
+        for url in ('summary', 'operators'):
+            self.assertEqual(self.client.get(f'/api/tickets/{url}/').status_code, 401)

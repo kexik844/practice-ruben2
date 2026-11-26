@@ -1,5 +1,6 @@
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
+from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django_filters import rest_framework as filters
@@ -148,7 +149,26 @@ class TicketViewSet(viewsets.ModelViewSet):
         serializer.save(ticket=ticket, author=request.user)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
+    @action(detail=False, methods=['get'])
+    def operators(self, request):
+        if role(request.user) != ADMIN:
+            raise PermissionDenied('Список исполнителей доступен только администратору.')
+        users = get_user_model().objects.filter(is_active=True, groups__name=OPERATOR).distinct().order_by('username')
+        return Response([{'id': user.pk, 'username': user.username} for user in users if role(user) == OPERATOR])
+
+    @action(detail=False, methods=['get'])
+    def summary(self, request):
+        qs = self.scoped_queryset()
+        def counts(field, choices):
+            result = dict(qs.values_list(field).annotate(total=Count('pk')).order_by())
+            return {key: result.get(key, 0) for key, label in choices}
+        return Response({
+            'total': qs.count(),
+            'status': counts('status', Ticket.Status.choices),
+            'priority': counts('priority', Ticket.Priority.choices),
+        })
+
     @action(detail=True, methods=['get'])
     def events(self, request, pk=None):
         ticket = self.get_object()
-        return Response(EventSerializer(ticket.events.all(), many=True).data)
+        return Response(EventSerializer(ticket.events.select_related('actor', 'old_assignee', 'new_assignee'), many=True).data)
