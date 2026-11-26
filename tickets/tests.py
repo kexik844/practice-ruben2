@@ -19,7 +19,7 @@ class TicketAPITests(TestCase):
         self.url = f'/api/tickets/{self.ticket.pk}/'
 
     def test_login_required(self):
-        self.assertEqual(self.client.get('/api/tickets/').status_code, 403)
+        self.assertEqual(self.client.get('/api/tickets/').status_code, 401)
 
     def test_create_uses_authenticated_applicant(self):
         self.client.force_authenticate(self.applicant)
@@ -80,3 +80,28 @@ class TicketAPITests(TestCase):
         self.assertEqual(response.data['count'], 1)
         self.assertTrue(response.data['results'][0]['is_overdue'])
         self.assertEqual(self.client.get('/api/tickets/', {'assignee': self.operator.pk}).data['count'], 0)
+
+
+class JWTAuthenticationTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        User.objects.create_user(username='jwt_user', password='test-password')
+
+    def test_token_access_and_refresh(self):
+        response = self.client.post('/api/token/', {'username': 'jwt_user', 'password': 'test-password'}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('access', response.data)
+        self.assertIn('refresh', response.data)
+        refresh = response.data['refresh']
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + response.data['access'])
+        self.assertEqual(self.client.get('/api/tickets/').status_code, 200)
+        self.client.credentials()
+        response = self.client.post('/api/token/refresh/', {'refresh': refresh}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('access', response.data)
+
+    def test_wrong_password_and_invalid_token(self):
+        response = self.client.post('/api/token/', {'username': 'jwt_user', 'password': 'wrong'}, format='json')
+        self.assertEqual(response.status_code, 401)
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer invalid')
+        self.assertEqual(self.client.get('/api/tickets/').status_code, 401)
